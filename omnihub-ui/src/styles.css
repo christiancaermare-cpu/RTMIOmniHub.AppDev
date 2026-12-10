@@ -179,3 +179,9 @@ tbody tr{animation:rise .4s both;transition:background .2s}tbody tr:hover{backgr
 .hero-photo{background:url('/login-bg.png') center/cover no-repeat;opacity:1}
 .hero-tint{background:linear-gradient(135deg,rgba(7,80,90,.86) 0%,rgba(10,95,108,.45) 45%,rgba(4,40,48,.72) 100%)}
 .wave{height:22%}
+
+/* ───────── Side panel: always fits the screen and scrolls inside ───────── */
+.modal-wrap.right{display:flex;justify-content:flex-end;align-items:stretch}
+.drawer{height:100%;max-height:100dvh;min-height:0}
+.drawer-head,.drawer-foot{flex:none}
+.drawer-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}

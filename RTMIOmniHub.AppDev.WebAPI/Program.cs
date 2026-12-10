@@ -4,6 +4,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using RTMIOmniHub.AppDev.WebAPI.Services;
+using Mapster;
+using MapsterMapper;
+using RTMIOmniHub.AppDev.WebAPI.Mapping;
+using RTMIOmniHub.AppDev.WebAPI.Repositories;
+using RTMIOmniHub.AppDev.WebAPI.Repositories.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -78,7 +83,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddSwaggerGen(c =>
+{
+    // ...keep anything you already have here...
 
+    c.CustomSchemaIds(t => t.FullName);                  // two classes with the same short name
+    c.ResolveConflictingActions(apis => apis.First());   // two actions with the same route
+});
+// Mapster (maps database rows to API objects)
+var mapsterConfig = TypeAdapterConfig.GlobalSettings;
+MappingConfig.Register(mapsterConfig);
+builder.Services.AddSingleton(mapsterConfig);
+builder.Services.AddScoped<IMapper, ServiceMapper>();
+
+// Repositories
+builder.Services.AddScoped<ITripRepository, TripRepository>();
 var app = builder.Build();
 
 // Swagger + Swagger UI middleware

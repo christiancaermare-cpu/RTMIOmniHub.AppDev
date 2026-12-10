@@ -10,14 +10,13 @@ public record RegisterEmployeeAdminRequest(
     string Username,
     string Password,
     string? MobileNumber,
-    int RoleId,
     string EmployeeCode,
     string FullName,
     string? EmployeeType,
     string? AdminLevel,
-    string? AssignedTerminal
+    string? AssignedTerminal,
+    int RoleId = 0
 );
-
 public record LoginRequest(
     string Username,
     string Password
@@ -78,12 +77,3 @@ public record CreateAnnouncementRequest(
     string? Category,
     DateTimeOffset? ExpiresAt
 );
-public class CreateStaffDto
-{
-    public string FullName { get; set; } = "";
-    public string Username { get; set; } = "";
-    public string Password { get; set; } = "";
-    public string Role { get; set; } = "";   // Ticketing, Dispatcher, SuperAdmin
-}
-
-

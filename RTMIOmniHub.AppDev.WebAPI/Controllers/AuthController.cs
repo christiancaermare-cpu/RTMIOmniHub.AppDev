@@ -1,5 +1,6 @@
-﻿using Dapper;
-using Microsoft.AspNetCore.Authorization;   // NEW
+﻿using System.Text.RegularExpressions;
+using Dapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using RTMIOmniHub.AppDev.WebAPI.DTOs;
@@ -15,6 +16,17 @@ public class AuthController : ControllerBase
     private readonly string _connStr;
     private readonly PasswordHasherService _hasher;
     private readonly JwtTokenService _jwt;
+
+    // Account type -> word to look for in the Roles table (role IDs are looked up, never hard-coded)
+    private static readonly Dictionary<string, (string RoleKeyword, string? AdminLevel)> StaffTypes =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Dispatcher"] = ("dispatcher", "Dispatcher Admin"),
+            ["Dispatcher Admin"] = ("dispatcher", "Dispatcher Admin"),
+            ["Ticketing"] = ("ticket", "Ticketing Admin"),
+            ["Ticketing Admin"] = ("ticket", "Ticketing Admin"),
+            ["Passenger"] = ("passenger", null),
+        };
 
     public AuthController(
         IConfiguration config,
@@ -33,7 +45,7 @@ public class AuthController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
             return BadRequest(new { message = "Username and password are required." });
 
-        if (req.Password.Length < 8)   // NEW
+        if (req.Password.Length < 8)
             return BadRequest(new { message = "Password must be at least 8 characters." });
 
         await using var conn = new SqlConnection(_connStr);
@@ -73,20 +85,25 @@ public class AuthController : ControllerBase
         });
     }
 
-    [Authorize(Roles = "SuperAdmin,Super Admin")]  // NEW: only a logged-in SuperAdmin can create staff
+    [Authorize(Roles = "Super Admin,SuperAdmin")]
     [HttpPost("register-employee")]
     public async Task<IActionResult> RegisterEmployee([FromBody] RegisterEmployeeAdminRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Username) ||
-            string.IsNullOrWhiteSpace(req.Password) ||
-            string.IsNullOrWhiteSpace(req.EmployeeCode) ||
-            string.IsNullOrWhiteSpace(req.FullName))
-        {
-            return BadRequest(new { message = "Username, password, employee code, and full name are required." });
-        }
+        if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
+            return BadRequest(new { message = "Username and password are required." });
 
-        if (req.Password.Length < 8)   // NEW
+        if (req.Password.Length < 8)
             return BadRequest(new { message = "Password must be at least 8 characters." });
+
+        if (string.IsNullOrWhiteSpace(req.EmployeeType) ||
+            !StaffTypes.TryGetValue(req.EmployeeType.Trim(), out var staff))
+            return BadRequest(new { message = "Choose an account type." });
+
+        var isPassenger = staff.RoleKeyword == "passenger";
+
+        if (!isPassenger &&
+            (string.IsNullOrWhiteSpace(req.EmployeeCode) || string.IsNullOrWhiteSpace(req.FullName)))
+            return BadRequest(new { message = "Employee code and full name are required for staff accounts." });
 
         await using var conn = new SqlConnection(_connStr);
 
@@ -97,17 +114,19 @@ public class AuthController : ControllerBase
         if (exists > 0)
             return Conflict(new { message = "Username already exists." });
 
-        var roleName = await conn.QueryFirstOrDefaultAsync<string>(
-            "SELECT [Role Name] FROM dbo.Roles WHERE [Role ID] = @RoleId;",
-            new { req.RoleId });
+        // Find the role by name in the Roles table
+        var roles = (await conn.QueryAsync<(int RoleId, string RoleName)>(
+            "SELECT [Role ID] AS RoleId, [Role Name] AS RoleName FROM dbo.Roles;")).ToList();
 
-        if (string.IsNullOrWhiteSpace(roleName))
-            return BadRequest(new { message = "Invalid Role ID." });
+        var role = roles.FirstOrDefault(r =>
+            Regex.Replace(r.RoleName ?? "", "[^a-zA-Z]", "")
+                 .Contains(staff.RoleKeyword, StringComparison.OrdinalIgnoreCase));
 
-        // NEW: passengers sign up on their own, not through this endpoint
-        if (roleName.Equals("Passenger", StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { message = "Use a staff role for employee accounts." });
+        if (role.RoleName is null)
+            return BadRequest(new { message = $"No role matching '{staff.RoleKeyword}' exists in the Roles table." });
 
+        var roleId = role.RoleId;
+        var roleName = role.RoleName;
         var passwordHash = _hasher.HashPassword(req.Password);
 
         await conn.OpenAsync();
@@ -127,36 +146,41 @@ public class AuthController : ControllerBase
                 req.Username,
                 req.MobileNumber,
                 PasswordHash = passwordHash,
-                req.RoleId
+                RoleId = roleId
             }, tx);
 
-            const string insertEmpSql = @"
-                INSERT INTO dbo.Employees
-                    ([Employee Code], [User ID], [Full Name], [Employee Type], [Admin Level], [Assigned Terminal], [Employment Status], [Date Created])
-                OUTPUT INSERTED.[Employee ID]
-                VALUES
-                    (@EmployeeCode, @UserId, @FullName, @EmployeeType, @AdminLevel, @AssignedTerminal, 'Active', SYSDATETIMEOFFSET());";
+            long? employeeId = null;
 
-            var employeeId = await conn.ExecuteScalarAsync<long>(insertEmpSql, new
+            // Passengers get a login only; staff also get an employee record
+            if (!isPassenger)
             {
-                req.EmployeeCode,
-                UserId = userId,
-                req.FullName,
-                req.EmployeeType,
-                req.AdminLevel,
-                req.AssignedTerminal
-            }, tx);
+                const string insertEmpSql = @"
+                    INSERT INTO dbo.Employees
+                        ([Employee Code], [User ID], [Full Name], [Employee Type], [Admin Level], [Assigned Terminal], [Employment Status], [Date Created])
+                    OUTPUT INSERTED.[Employee ID]
+                    VALUES
+                        (@EmployeeCode, @UserId, @FullName, @EmployeeType, @AdminLevel, @AssignedTerminal, 'Active', SYSDATETIMEOFFSET());";
+
+                employeeId = await conn.ExecuteScalarAsync<long>(insertEmpSql, new
+                {
+                    req.EmployeeCode,
+                    UserId = userId,
+                    req.FullName,
+                    EmployeeType = req.EmployeeType.Trim(),
+                    AdminLevel = staff.AdminLevel,
+                    req.AssignedTerminal
+                }, tx);
+            }
 
             await tx.CommitAsync();
 
-            // NEW: no token is returned, the admin stays logged in as themselves
             return Ok(new
             {
                 userId,
                 employeeId,
                 username = req.Username,
                 fullName = req.FullName,
-                roleId = req.RoleId,
+                roleId,
                 roleName
             });
         }
@@ -194,7 +218,7 @@ public class AuthController : ControllerBase
         if (user is null || !_hasher.VerifyPassword(req.Password, user.PasswordHash))
             return Unauthorized(new { message = "Invalid username or password." });
 
-        if (!user.IsActive)   // NEW: was Forbid()
+        if (!user.IsActive)
             return StatusCode(403, new { message = "This account is deactivated." });
 
         var token = _jwt.GenerateToken(user.UserId, user.Username, user.RoleName, user.RoleId);

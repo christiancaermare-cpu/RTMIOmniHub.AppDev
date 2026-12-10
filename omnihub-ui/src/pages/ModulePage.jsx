@@ -8,25 +8,57 @@ import { useToast } from '../components/Toast';
 const PAGE = 10;
 const HIDDEN = /password|hash|salt/i;
 const AUDIT_FIELD = /^(createdat|datecreated|postedat|issuedat|bookedat)$/i;
-const OMIT_BUS_FIELD = /^(seatingcapacity|busname)$/i;
+const OMIT_BUS_FIELD = /^$/; // nothing is hidden for buses any more (Bus Name and Seating Capacity are required)
 
-// NEW: a column is an ID when its last word is "id": userId, roleId, "User ID", user_id, id ...
+// A column is an ID when its last word is "id": userId, roleId, "User ID", user_id, id ...
 const isIdKey = (k) => prettyKey(String(k)).trim().split(' ').pop().toLowerCase() === 'id';
+
+// Columns listed in `hide: [...]` in modules.js are removed from the table and the form
+const isHidden = (mod, k) => mod?.hide?.some((h) => h.toLowerCase() === String(k).toLowerCase());
 
 function Cell({ k, v }) {
   if (v == null || v === '') return <span className="dim">—</span>;
+
+  // Category: job_hiring -> Job hiring
+  if (/category/i.test(k)) {
+    const text = String(v).replace(/_/g, ' ');
+    return (
+      <span className="badge s-info" style={{ whiteSpace: 'nowrap' }}>
+        {text.charAt(0).toUpperCase() + text.slice(1)}
+      </span>
+    );
+  }
+
+  // Is published: true -> Yes, false -> No
+  if (/published$/i.test(k)) {
+    const yes = String(v).toLowerCase() === 'true';
+    return (
+      <span className={'badge ' + (yes ? 's-good' : 's-bad')} style={{ whiteSpace: 'nowrap' }}>
+        {yes ? 'Yes' : 'No'}
+      </span>
+    );
+  }
+
   if (typeof v === 'boolean') return <span className={'badge ' + (v ? 's-good' : 's-bad')}>{v ? 'Yes' : 'No'}</span>;
   if (typeof v === 'object') return <code className="code">{JSON.stringify(v)}</code>;
-  if (isIso(v)) return <span className="mono">{new Date(v).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}</span>;
+
+  // Dates: readable date and time
+  if (isIso(v) || /createdAt$/i.test(k)) {
+    return <span className="mono">{new Date(v).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}</span>;
+  }
+
+  // Status: scheduled -> Scheduled
   if (/status|state|type$/i.test(k)) {
     const s = String(v).toLowerCase();
     const tone = /(avail|valid|paid|confirm|complete|arriv|resolv|active|onduty|open)/.test(s) ? 's-good'
       : /(cancel|fail|inactive|refund|leave|maint)/.test(s) ? 's-bad' : 's-info';
-    return <span className={'badge ' + tone}>{String(v)}</span>;
+    return <span className={'badge ' + tone} style={{ textTransform: 'capitalize' }}>{String(v)}</span>;
   }
+
   if (typeof v === 'number' && /(fare|amount|price|total)/i.test(k)) return <span className="mono">{money(v)}</span>;
-  // NEW: show duration as "1h 30m" in the table
+  // Show duration as "1h 30m" in the table
   if (typeof v === 'number' && /duration.*minutes$/i.test(k)) return <span className="mono">{Math.floor(v / 60)}h {v % 60}m</span>;
+
   return <span>{String(v)}</span>;
 }
 
@@ -64,12 +96,13 @@ export default function ModulePage({ mod }) {
     const set = new Set();
     rows.slice(0, 25).forEach((r) => Object.keys(r || {}).forEach((k) => {
       if (HIDDEN.test(k)) return;
-      if (!mod?.showIds && isIdKey(k)) return;                          // NEW: hide ID columns
+      if (isHidden(mod, k)) return;                            // hide columns listed in modules.js
+      if (!mod?.showIds && isIdKey(k)) return;                 // hide ID columns
       if (mod?.key === 'buses' && OMIT_BUS_FIELD.test(k)) return;
       set.add(k);
     }));
     return [...set].slice(0, 9);
-  }, [rows, mod?.key, mod?.showIds]);                                   // CHANGED
+  }, [rows, mod?.key, mod?.showIds, mod?.hide]);
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -90,13 +123,18 @@ export default function ModulePage({ mod }) {
     } catch (e) { toast('error', e.message); }
   }
 
+  // Shows the server's own message, e.g. "Account deleted." or
+  // "This account has history ... so it was switched off instead of deleted."
   async function doDelete(row) {
     try {
-      await api(`${mod.endpoint}/${getId(row)}`, { method: 'DELETE' });
-      toast('success', 'Deleted');
+      const res = await api(`${mod.endpoint}/${getId(row)}`, { method: 'DELETE' });
+      toast('success', res?.message || 'Deleted');
       setConfirm(null);
       load();
-    } catch (e) { toast('error', e.message); }
+    } catch (e) {
+      toast('error', e.message);
+      setConfirm(null);
+    }
   }
 
   async function openNew() {
@@ -246,38 +284,66 @@ function Drawer({ mod, state, sample, onClose, onSaved }) {
   const editing = state.mode === 'edit';
   const source = editing ? state.row : sample;
   const isBuses = mod?.key === 'buses';
+  // A module can give a separate, shorter field list for editing (`editFields`)
+  const fieldList = editing && mod?.editFields ? mod.editFields : mod?.fields;
 
   const defs = useMemo(() => {
     let list;
-    if (mod?.fields) {
-      list = mod.fields.map((f) => ({ ...f, type: inferType(f.name, source?.[f.name], f) }));
-      if (editing && state.row) {
+    if (fieldList) {
+      list = fieldList.map((f) => ({ ...f, type: inferType(f.name, source?.[f.name], f) }));
+      // Extra columns of the row are appended on edit, unless the module says `noExtras`
+      if (editing && state.row && !mod?.noExtras) {
         Object.keys(state.row).forEach((k) => {
+          if (isHidden(mod, k)) return;                         // skip columns listed in modules.js
           if (isBuses && OMIT_BUS_FIELD.test(k)) return;
+          if (AUDIT_FIELD.test(k)) return;                      // never show "created at" in a form
           if (k !== getIdKey(state.row) && !list.find((f) => f.name === k))
             list.push({ name: k, type: inferType(k, state.row[k]) });
         });
       }
     } else if (Array.isArray(state.schema) && state.schema.length > 0) {
       list = state.schema
+        .filter((c) => !isHidden(mod, c.name))
         .filter((c) => editing || !AUDIT_FIELD.test(c.name))
         .map((c) => ({
           name: c.name,
-          type: /duration.*minutes$/i.test(c.name) ? 'duration' : c.type,   // NEW: Hours + Minutes boxes
+          type: /duration.*minutes$/i.test(c.name) ? 'duration' : c.type,   // Hours + Minutes boxes
         }));
     } else {
       const idKey = getIdKey(source || {});
       list = Object.keys(source || {})
+        .filter((k) => !isHidden(mod, k))
         .filter((k) => k !== idKey && (editing || !AUDIT_FIELD.test(k)))
         .map((k) => ({ name: k, type: inferType(k, source[k]) }));
     }
     return list;
-  }, [mod?.fields, source, editing, state.row, state.schema, isBuses]);
+  }, [fieldList, mod, source, editing, state.row, state.schema, isBuses]);
+
+  // Dropdowns that load their choices from the API (see `optionsFrom` in modules.js)
+  const [remote, setRemote] = useState({});
+  useEffect(() => {
+    (fieldList || []).forEach((f) => {
+      if (!f.optionsFrom) return;
+      api(f.optionsFrom.endpoint)
+        .then((data) => {
+          const opts = asList(data).map((r) => ({ value: r[f.optionsFrom.value], label: f.optionsFrom.label(r) }));
+          setRemote((prev) => ({
+            ...prev,
+            // an empty list says so, instead of showing a blank dropdown
+            [f.name]: opts.length ? opts : [{ value: '', label: f.optionsFrom.empty || 'No options available' }],
+          }));
+        })
+        .catch(() => {
+          // the API route is missing or failed — say so instead of leaving a blank dropdown
+          setRemote((prev) => ({ ...prev, [f.name]: [{ value: '', label: 'Could not load the list — check the API' }] }));
+        });
+    });
+  }, [fieldList]);
 
   const [vals, setVals] = useState(() => {
     const o = {};
     defs.forEach((d) => {
-      let initial = editing ? state.row?.[d.name] : undefined;
+      let initial = editing ? state.row?.[d.name] : d.default;      // `default` is set in modules.js
       if (editing && isBuses && d.name === 'busNumber' && (initial == null || initial === '')) {
         initial = state.row?.busName;
       }
@@ -292,7 +358,10 @@ function Drawer({ mod, state, sample, onClose, onSaved }) {
     const o = {};
     defs.forEach((d) => {
       if (!editing && AUDIT_FIELD.test(d.name)) return;
-      const v = fromInputValue(d.type, vals[d.name]);
+      const raw = vals[d.name];
+      const v = d.numeric
+        ? (raw === '' || raw == null ? null : Number(raw))       // numeric dropdowns send a number
+        : fromInputValue(d.type, raw);
       if (v === null && d.type === 'password' && editing) return;
       if (!editing && (v === null || v === '')) return;
       o[d.name] = d.name === 'roleId' && v !== null && v !== '' ? Number(v) : v;
@@ -302,6 +371,10 @@ function Drawer({ mod, state, sample, onClose, onSaved }) {
 
   async function save(e) {
     e.preventDefault();
+    // fields marked `required: true` in modules.js must be filled in
+    const missing = defs.find((d) => d.required && (vals[d.name] === '' || vals[d.name] == null));
+    if (missing) return toast('error', `${missing.label || prettyKey(missing.name)} is required.`);
+
     const body = payload();
     setBusy(true);
     try {
@@ -336,7 +409,7 @@ function Drawer({ mod, state, sample, onClose, onSaved }) {
                 name={d.name}
                 label={d.label}
                 type={d.type}
-                options={d.options}
+                options={remote[d.name] ?? d.options ?? []}
                 value={vals[d.name] ?? ''}
                 onChange={(v) => setVals((prev) => ({ ...prev, [d.name]: v }))}
               />

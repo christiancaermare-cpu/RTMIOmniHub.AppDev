@@ -17,6 +17,90 @@ function EyeIcon({ open }) {
   );
 }
 
+function Wheel({ x }) {
+  return (
+    <g transform={`translate(${x} 138)`}>
+      <circle r="28" fill="#14181d" />
+      <circle r="23" fill="#111" />
+      <g className="rs-wheel">
+        <circle r="14" fill="#dfe5e8" />
+        {[0, 60, 120, 180, 240, 300].map((a) => (
+          <circle key={a} cy="-8" r="2.5" fill="#607d8b" transform={`rotate(${a})`} />
+        ))}
+        <circle r="4" fill="#90a4ae" />
+      </g>
+    </g>
+  );
+}
+
+function RoadScene() {
+  return (
+    <div className="rs" aria-hidden="true">
+      <style>{`
+        body:has(.auth)::before, body:has(.auth)::after { content: none !important; }
+        .rs { position: absolute; left: 0; right: 0; bottom: 0; height: 240px; overflow: hidden; pointer-events: none; }
+        .rs-grass { position: absolute; left: 0; right: 0; bottom: 110px; height: 34px; background: #4f8a4b; }
+        .rs-road { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: #2b3236; border-top: 6px solid #cfd8dc; }
+        .rs-road::after { content: ""; position: absolute; left: 0; right: 0; top: 48px; height: 7px;
+          background: linear-gradient(90deg, #ffc21a 55%, transparent 55%) 0 0 / 100px 100% repeat-x;
+          animation: rs-road .6s linear infinite; }
+        .rs-lane { position: absolute; left: 0; bottom: 34px; width: 100%; animation: rs-drive 11s linear infinite; }
+        .rs-bus { display: block; width: 470px; height: auto; }
+        .rs-body { animation: rs-bounce .45s ease-in-out infinite alternate; }
+        .rs-wheel { animation: rs-spin .7s linear infinite; }
+        @keyframes rs-road { to { background-position: -100px 0; } }
+        @keyframes rs-drive { from { transform: translateX(-480px); } to { transform: translateX(100%); } }
+        @keyframes rs-bounce { to { transform: translateY(2px); } }
+        @keyframes rs-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) {
+          .rs *, .rs *::after { animation: none !important; }
+          .rs-lane { transform: translateX(60px); }
+        }
+      `}</style>
+      <div className="rs-grass" />
+      <div className="rs-road" />
+      <div className="rs-lane">
+        <svg className="rs-bus" viewBox="0 0 480 170">
+          <ellipse cx="228" cy="163" rx="220" ry="6" fill="rgba(0,0,0,0.35)" />
+          <g className="rs-body">
+            <rect x="60" y="8" width="150" height="12" rx="5" fill="#d9dde0" />
+            {/* body */}
+            <path d="M10 138V34Q12 18 32 16H398Q424 18 438 52L452 96Q458 108 456 132Q455 140 444 140H18Q10 140 10 138Z" fill="#e8262d" />
+            <path d="M24 23H396" stroke="#ff7a7e" strokeWidth="3" strokeLinecap="round" />
+            {/* tinted windows and windshield */}
+            <path d="M18 34Q20 28 30 28H396Q418 30 430 58L444 100H398L384 78H18Z" fill="#14181d" />
+            {[24, 70, 128, 186, 244, 302].map((x, i) => (
+              <rect key={x} x={x} y="33" width={i ? 54 : 42} height="40" rx="3" fill="#4d7186" />
+            ))}
+            <path d="M40 33h16L38 73H24zM150 33h20l-18 40h-20zM268 33h20l-18 40h-20z" fill="rgba(255,255,255,0.18)" />
+            <path d="M398 32Q418 36 427 60L439 95H404L398 82Z" fill="#7fa9bd" />
+            {/* door */}
+            <rect x="358" y="31" width="38" height="107" rx="4" fill="#e8262d" stroke="#14181d" strokeWidth="3" />
+            <rect x="363" y="36" width="28" height="42" rx="2" fill="#4d7186" />
+            <path d="M370 90q18 2 18 18t-18 22z" fill="#14181d" />
+            {/* side stripes and name */}
+            <path d="M16 86Q44 140 112 136Q148 134 170 118Q140 130 100 128Q52 122 26 86Z" fill="#1f4fb8" />
+            <path d="M46 80Q76 122 130 118Q158 114 176 98Q148 112 118 110Q80 106 60 80Z" fill="#ffd21f" />
+            <path d="M66 104Q96 78 138 100Q100 90 66 104Z" fill="#fff" />
+            <path d="M118 104Q142 94 162 112Q174 128 190 136Q164 130 152 114Q140 102 118 104Z" fill="#1f4fb8" />
+            <text x="192" y="100" fontSize="15" fontStyle="italic" letterSpacing="1.5" fill="#fff">RURAL TRANSIT</text>
+            {/* grille, lights, bumper */}
+            <rect x="18" y="108" width="18" height="24" rx="2" fill="#9c161b" />
+            <path d="M424 112q18 0 28 10l-2 6q-18-2-26-16z" fill="#f4fbff" />
+            <rect x="404" y="132" width="52" height="8" rx="3" fill="#b5171d" />
+            <rect x="10" y="94" width="6" height="18" rx="2" fill="#ffb300" />
+            {/* front mirror */}
+            <path d="M414 36Q446 26 462 46L466 62" fill="none" stroke="#e8262d" strokeWidth="6" strokeLinecap="round" />
+            <rect x="458" y="56" width="14" height="30" rx="7" fill="#e8262d" stroke="#9c161b" strokeWidth="2" />
+          </g>
+          <Wheel x={92} />
+          <Wheel x={322} />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
@@ -42,10 +126,13 @@ export default function Login() {
     setSuccess('');
     setLoading(true);
     try {
-     await login(id.trim(), password);
+      await login(id.trim(), password);
       navigate('/app', { replace: true });
     } catch (err) {
       setError(err?.message || 'Invalid username/Employee ID or password.');
+      setId('');         // clears username / Employee ID
+      setPassword('');   // clears password
+      setShowPw(false);  // hides the password again
     } finally {
       setLoading(false);
     }
@@ -78,73 +165,11 @@ export default function Login() {
 
   return (
     <div className="auth">
-      {/* Left Hero Panel with Bus Terminal Route Animations & Floating Waves */}
+      {/* Left Hero Panel with Bus Terminal Bus and Road */}
       <div className="hero rtmi">
         <div className="hero-photo" />
         <div className="hero-tint" />
         <div className="hero-grid" />
-
-        {/* Animated Bus Terminal Routes & Moving Bus Nodes */}
-        <svg className="routes" viewBox="0 0 800 600" fill="none" preserveAspectRatio="none">
-          <path
-            id="rtmi-route-1"
-            className="route-line"
-            d="M-40 430 Q 210 250, 440 310 T 860 130"
-            stroke="rgba(255,255,255,0.45)"
-            strokeWidth="2.5"
-            strokeDasharray="10 10"
-          />
-          <path
-            id="rtmi-route-2"
-            className="route-line reverse"
-            d="M100 -30 Q 260 220, 480 280 T 840 460"
-            stroke="rgba(255,211,107,0.4)"
-            strokeWidth="2"
-            strokeDasharray="8 10"
-          />
-
-          {/* Terminal Stop Pins */}
-          <g className="terminal-pin">
-            <circle cx="215" cy="308" r="10" fill="rgba(255,194,26,0.22)" />
-            <circle cx="215" cy="308" r="4.5" fill="#ffc21a" />
-          </g>
-          <g className="terminal-pin">
-            <circle cx="440" cy="310" r="12" fill="rgba(42,181,196,0.28)" />
-            <circle cx="440" cy="310" r="5" fill="#fff" />
-          </g>
-          <g className="terminal-pin">
-            <circle cx="645" cy="212" r="10" fill="rgba(255,194,26,0.22)" />
-            <circle cx="645" cy="212" r="4.5" fill="#ffc21a" />
-          </g>
-
-          {/* Moving Bus Beacon 1 */}
-          <g>
-            <circle r="11" fill="rgba(255,159,10,0.3)">
-              <animateMotion dur="14s" repeatCount="indefinite" rotate="auto">
-                <mpath href="#rtmi-route-1" />
-              </animateMotion>
-            </circle>
-            <rect x="-8" y="-4.5" width="16" height="9" rx="3" fill="#ffc21a">
-              <animateMotion dur="14s" repeatCount="indefinite" rotate="auto">
-                <mpath href="#rtmi-route-1" />
-              </animateMotion>
-            </rect>
-          </g>
-
-          {/* Moving Bus Beacon 2 */}
-          <g>
-            <circle r="9" fill="rgba(255,255,255,0.25)">
-              <animateMotion dur="18s" repeatCount="indefinite" rotate="auto">
-                <mpath href="#rtmi-route-2" />
-              </animateMotion>
-            </circle>
-            <rect x="-7" y="-4" width="14" height="8" rx="2.5" fill="#ffffff">
-              <animateMotion dur="18s" repeatCount="indefinite" rotate="auto">
-                <mpath href="#rtmi-route-2" />
-              </animateMotion>
-            </rect>
-          </g>
-        </svg>
 
         <div className="hero-copy">
           <span className="pill">RTMI OmniHub • Bus terminal system</span>
@@ -159,12 +184,7 @@ export default function Login() {
           <p>Book seats, dispatch trips and verify tickets from one control room.</p>
         </div>
 
-        <svg className="wave wave-b" viewBox="0 0 1440 320" preserveAspectRatio="none">
-          <path d="M0,192L120,176C240,160,480,128,720,138.7C960,149,1200,203,1320,229.3L1440,256L1440,320L0,320Z" />
-        </svg>
-        <svg className="wave wave-a" viewBox="0 0 1440 320" preserveAspectRatio="none">
-          <path d="M0,224L120,208C240,192,480,160,720,170.7C960,181,1200,235,1320,261.3L1440,288L1440,320L0,320Z" />
-        </svg>
+        <RoadScene />
       </div>
 
       {/* Right Login / Passenger Register Panel */}
