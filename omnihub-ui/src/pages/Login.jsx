@@ -181,7 +181,6 @@ export default function Login() {
               <i />
             </b>
           </h1>
-          <p>Book seats, dispatch trips and verify tickets from one control room.</p>
         </div>
 
         <RoadScene />

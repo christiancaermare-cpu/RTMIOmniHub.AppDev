@@ -89,7 +89,7 @@ export const MODULES = {
     {
       key: 'users',
       title: 'User management',
-      desc: 'Create, update, and delete Dispatcher Admin and Ticketing Admin accounts.',
+      desc: 'Create, update, and delete Passenger, Dispatcher Admin and Ticketing Admin accounts.',
       icon: Users,
       endpoint: `${SA}/users`,
       createEndpoint: '/api/Auth/register-employee',

@@ -94,12 +94,7 @@ public class PassengerExtrasController : ControllerBase
         return JsonSerializer.SerializeToElement(result);
     }
 
-    // ───────────── FEEDBACK ─────────────
-    [HttpGet("feedback")]
-    public Task<IActionResult> GetFeedback() => Mine("Feedback");
-
-    [HttpPost("feedback")]
-    public Task<IActionResult> PostFeedback([FromBody] JsonElement body) => Save("Feedback", body);
+   
 
     // ───────────── SUPPORT ─────────────
     [HttpGet("support")]
